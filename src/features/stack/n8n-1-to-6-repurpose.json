@@ -1,0 +1,100 @@
+{
+  "name": "APEXLINE Studio · 1-to-6 sandbox repurpose",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "apexline-repurpose-sandbox",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "29913003-77ef-44b6-830e-5818395fef09",
+      "name": "Sandbox Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "daa70408-1209-4c5b-b40e-de81e9a09809",
+      "notesInFlow": true,
+      "notes": "仅在受控环境用测试 URL 接收工作台导出的 n8n Webhook JSON。保持停用，配置 Header Auth 后再开放生产路径。"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 验证沙盒载荷并整理六个预览草稿。此节点不调用任何外部服务。\nconst data = $input.first().json.body;\nconst channels = ['youtube', 'linkedin', 'pinterest', 'instagram', 'tiktok', 'community'];\nconst requiredText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;\nconst isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);\nconst reject = (error) => [{ json: { ok: false, statusCode: 422, mode: 'sandbox', error } }];\nconst httpsUrl = (value) => requiredText(value, 2048) && /^https:\\/\\/[a-z0-9.-]+(?::\\d{1,5})?(?:[/?#][^\\s\\\\]*)?$/i.test(value);\nconst localMedia = /^(?:https?:\\/\\/(?:localhost|127\\.0\\.0\\.1)(?::\\d{1,5})?)?\\/images\\/[a-z0-9-]+\\.jpg$/i;\n\nif (!isObject(data) || data.mode !== 'sandbox') return reject('Use mode sandbox.');\nconst { campaign, media, posts } = data;\nconst fields = ['name', 'sku', 'standard', 'category', 'buyer', 'landingPath'];\nif (!isObject(campaign) || fields.some((key) => !requiredText(campaign[key], 500))) {\n  return reject('Campaign brief is incomplete.');\n}\nconst validMoq = requiredText(campaign.moq, 100) || (Number.isSafeInteger(campaign.moq) && campaign.moq > 0);\nif (!validMoq) return reject('Campaign MOQ is missing or invalid.');\nif (!/^\\/(?:[a-z0-9-]+\\/)*$/i.test(campaign.landingPath)) return reject('Use a relative landing path.');\nif (!isObject(media) || !requiredText(media.alt, 500) || !requiredText(media.url, 2048)) {\n  return reject('Image URL and alt text are required.');\n}\nif (!localMedia.test(media.url) && (!httpsUrl(media.url) || !/\\/images\\/[a-z0-9-]+\\.jpg$/i.test(media.url))) {\n  return reject('Use a studio JPEG URL.');\n}\nif (!Array.isArray(posts) || posts.length !== channels.length) return reject('Six channel drafts are required.');\n\nconst drafts = new Map();\nfor (const post of posts) {\n  if (!isObject(post) || !channels.includes(post.channel) || drafts.has(post.channel)) {\n    return reject('Each supported channel must occur once.');\n  }\n  if (!requiredText(post.title, 300) || !requiredText(post.body, 10000) || !httpsUrl(post.url)) {\n    return reject('Each draft needs a title, body and HTTPS destination.');\n  }\n  if (post.date !== undefined && (typeof post.date !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(post.date))) {\n    return reject('Use YYYY-MM-DD for date.');\n  }\n  if (post.time !== undefined && (typeof post.time !== 'string' || !/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(post.time))) {\n    return reject('Use 24-hour HH:mm for time.');\n  }\n  drafts.set(post.channel, {\n    channel: post.channel,\n    destination: post.channel === 'community' ? 'manual-review' : 'postiz',\n    stage: 'draft',\n    title: post.title.trim(),\n    body: post.body.trim(),\n    url: post.url,\n    ...(post.date !== undefined && { date: post.date }),\n    ...(post.time !== undefined && { time: post.time }),\n  });\n}\n\nreturn [{\n  json: {\n    ok: true,\n    statusCode: 200,\n    mode: 'sandbox',\n    published: false,\n    campaign: { ...Object.fromEntries(fields.map((key) => [key, campaign[key].trim()])), moq: campaign.moq },\n    media: { url: media.url, alt: media.alt },\n    drafts: channels.map((channel) => drafts.get(channel)),\n  },\n}];"
+      },
+      "id": "d5a6d04a-c857-436c-8ca7-d22003a6022c",
+      "name": "Validate & Prepare Six Drafts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              },
+              {
+                "name": "X-Content-Type-Options",
+                "value": "nosniff"
+              }
+            ]
+          }
+        }
+      },
+      "id": "61e87bca-7967-4223-b939-6af00f99e97a",
+      "name": "Return Sandbox Preview",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        580,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Sandbox Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate & Prepare Six Drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Prepare Six Drafts": {
+      "main": [
+        [
+          {
+            "node": "Return Sandbox Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "versionId": "e35970ad-c278-4c7e-8b41-b212245dc19d",
+  "tags": []
+}

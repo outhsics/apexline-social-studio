@@ -1,0 +1,43 @@
+{
+  "word": {
+    "4": [
+      "409b2f8cbbdb6e38d547f09fba428d7b37ce96518e936ac6d34eda6fc7b62f1e"
+    ],
+    "5": [
+      "a5dab86920d5ca546bf4d0897d78fbf4f2dc25d7697a9d0036468021487603eb"
+    ]
+  },
+  "partial": {
+    "15": [
+      "009cc84e74c6e7c5ca49edb3f96ddfced2ba5ac27145ca947d9dbcba0c37d628"
+    ],
+    "11": [
+      "ccb3ac34e570b4c4a47c6b12a7c152a406168fa8a53b8e4c217fd0b8ba3f31cd"
+    ],
+    "14": [
+      "6cfcdd4bfaffa0c407b6d8a08d034c6b7e38e58fe67078fff987122f7e8178fb"
+    ],
+    "8": [
+      "ee89bec8d884e7dc281471ff7136bda30c81833b2b059df717a01b567edc8851",
+      "3360d555c9c0df04cb58722973cb66d6caca47becd0ec236ff7f3081ec15055f"
+    ],
+    "5": [
+      "86a7de128c9d1fa7f87f6b0a0ea2f33ba15ad47a57b42deaed7d6d59d71dfb10",
+      "bb53fd43da32e5bb50262f7f788ca8d52252c7daaf4446d5487af2e0ca87bcbe"
+    ],
+    "9": [
+      "50e9dd4bcc2eb52f3db71ecaa8940ee3ea5a40b111c31c537bdb0d9bc12c21d7"
+    ],
+    "6": [
+      "c38ebc543d232a0d2aebf6b6084108c889dd91ca315039b9777ae50d058f4399",
+      "e636c6990d96589bb40db661eee466116cb5c2b368415772649f39de1e81d7b1"
+    ]
+  },
+  "han": {
+    "2": [
+      "f39fd4b41423d1d1b0c4792ba0b0bb028ab15b16bb072f14073f516eb537f9cb",
+      "ac206365a7bc79debf09fee16a79d81fc4ac6ab16902b22a32b0ff3208f1e49a",
+      "54186307be7922de23b61599dad9cf91ee3a4ba152b467e048868c1d1b3ef295"
+    ]
+  }
+}

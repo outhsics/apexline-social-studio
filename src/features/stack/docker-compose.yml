@@ -1,0 +1,279 @@
+# APEXLINE Studio · 低流量试点
+# 创建权限受限的本地 .env。把每个必填变量单独写入，切勿提交该文件。
+# 四个数据库密码独立生成（建议 64 位十六进制，用于 URI 插值）。
+# Postiz 加密密钥和 Twenty 加密密钥分别使用 32 字节随机值（Base64）。
+# 其余密钥使用独立的 64 位十六进制随机值。
+# Postiz 首次使用在本机建立工作区，再设置 POSTIZ_DISABLE_REGISTRATION=true。
+# 对外连接前配置 HTTPS 反向代理与访问控制、服务公开 URL、备份和平台 OAuth。
+# Umami 首次登录后先修改初始管理员密码。n8n Webhook 应保留在授权网络内。
+# 参考：https://docs.postiz.com/self-host/installation/docker-compose
+# 参考：https://docs.twenty.com/developers/self-host/capabilities/docker-compose
+# 参考：https://docs.umami.is/docs/install
+# 参考：https://docs.n8n.io/deploy/host-n8n/install-options/install-using-docker-compose
+name: apexline-studio
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-postgres: &postgres
+  <<: *service
+  image: postgres:17-alpine
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 5s
+    timeout: 5s
+    retries: 20
+
+x-redis: &redis
+  <<: *service
+  image: redis:7.4-alpine
+  command: ["redis-server", "--appendonly", "yes"]
+  healthcheck:
+    test: ["CMD", "redis-cli", "ping"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+
+x-twenty-env: &twenty-env
+  SERVER_URL: ${TWENTY_URL:-http://localhost:3030}
+  PG_DATABASE_URL: postgresql://twenty:${TWENTY_DB_PASSWORD:?Set TWENTY_DB_PASSWORD}@twenty-db:5432/twenty
+  REDIS_URL: redis://twenty-redis:6379
+  STORAGE_TYPE: local
+  ENCRYPTION_KEY: ${TWENTY_ENCRYPTION_KEY:?Set TWENTY_ENCRYPTION_KEY}
+
+services:
+  postiz:
+    <<: *service
+    image: ghcr.io/gitroomhq/postiz-app:${POSTIZ_VERSION:-v2.31.0}
+    environment:
+      MAIN_URL: ${POSTIZ_URL:-http://localhost:4007}
+      FRONTEND_URL: ${POSTIZ_URL:-http://localhost:4007}
+      NEXT_PUBLIC_BACKEND_URL: ${POSTIZ_URL:-http://localhost:4007}/api
+      BACKEND_INTERNAL_URL: http://localhost:3000
+      DATABASE_URL: postgresql://postiz:${POSTIZ_DB_PASSWORD:?Set POSTIZ_DB_PASSWORD}@postiz-db:5432/postiz
+      REDIS_URL: redis://postiz-redis:6379
+      JWT_SECRET: ${POSTIZ_JWT_SECRET:?Set POSTIZ_JWT_SECRET}
+      ENCRYPTION_PROVIDER: local
+      ENCRYPTION_KEY: ${POSTIZ_ENCRYPTION_KEY:?Set POSTIZ_ENCRYPTION_KEY}
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      IS_GENERAL: "true"
+      RUN_CRON: "true"
+      DISABLE_REGISTRATION: "${POSTIZ_DISABLE_REGISTRATION:-false}"
+      STORAGE_PROVIDER: local
+      UPLOAD_DIRECTORY: /uploads
+      NEXT_PUBLIC_UPLOAD_DIRECTORY: /uploads
+    ports: ["127.0.0.1:4007:5000"]
+    volumes: ["postiz_config:/config", "postiz_uploads:/uploads"]
+    depends_on:
+      postiz-db:
+        condition: service_healthy
+      postiz-redis:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/').then(response => process.exit(response.status < 500 ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 8s
+      retries: 12
+      start_period: 90s
+    networks: [publishing, workflows]
+
+  postiz-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: postiz
+      POSTGRES_USER: postiz
+      POSTGRES_PASSWORD: ${POSTIZ_DB_PASSWORD:?Set POSTIZ_DB_PASSWORD}
+    volumes: ["postiz_db:/var/lib/postgresql/data"]
+    networks: [publishing]
+
+  postiz-redis:
+    <<: *redis
+    volumes: ["postiz_redis:/data"]
+    networks: [publishing]
+
+  # Temporal 提供排期执行。保留专用的搜索后端以支持 Postiz 的自定义搜索属性。
+  temporal:
+    <<: *service
+    image: temporalio/auto-setup:1.28.1
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:?Set TEMPORAL_DB_PASSWORD}
+      POSTGRES_SEEDS: temporal-db
+      DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/config/dynamicconfig/studio.yaml
+      ENABLE_ES: "true"
+      ES_SEEDS: temporal-search
+      ES_VERSION: v7
+    configs:
+      - source: temporal_options
+        target: /etc/temporal/config/dynamicconfig/studio.yaml
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "temporal:7233"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    depends_on:
+      temporal-db:
+        condition: service_healthy
+      temporal-search:
+        condition: service_healthy
+    networks: [publishing]
+
+  temporal-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: temporal
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: ${TEMPORAL_DB_PASSWORD:?Set TEMPORAL_DB_PASSWORD}
+    volumes: ["temporal_db:/var/lib/postgresql/data"]
+    networks: [publishing]
+
+  temporal-search:
+    <<: *service
+    image: elasticsearch:7.17.27
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms256m -Xmx256m"
+    volumes: ["temporal_search:/usr/share/elasticsearch/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=5s"]
+      interval: 10s
+      timeout: 8s
+      retries: 15
+      start_period: 30s
+    networks: [publishing]
+
+  n8n:
+    <<: *service
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-2.50.22}
+    ports: ["127.0.0.1:5678:5678"]
+    environment:
+      N8N_EDITOR_BASE_URL: ${N8N_URL:-http://localhost:5678}
+      WEBHOOK_URL: ${N8N_URL:-http://localhost:5678}/
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_RUNNERS_ENABLED: "true"
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      GENERIC_TIMEZONE: "${STUDIO_TIMEZONE:-UTC}"
+      TZ: "${STUDIO_TIMEZONE:-UTC}"
+    volumes: ["n8n_data:/home/node/.n8n"]
+    networks: [workflows]
+
+  twenty:
+    <<: *service
+    image: twentycrm/twenty:${TWENTY_VERSION:-v2.77.0}
+    stop_grace_period: 120s
+    ports: ["127.0.0.1:3030:3000"]
+    environment:
+      <<: *twenty-env
+      NODE_PORT: "3000"
+    volumes: ["twenty_uploads:/app/packages/twenty-server/.local-storage"]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://127.0.0.1:3000/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 25
+      start_period: 30s
+    depends_on:
+      twenty-db:
+        condition: service_healthy
+      twenty-redis:
+        condition: service_healthy
+    networks: [crm, workflows]
+
+  twenty-worker:
+    <<: *service
+    image: twentycrm/twenty:${TWENTY_VERSION:-v2.77.0}
+    stop_grace_period: 120s
+    command: ["yarn", "worker:prod"]
+    environment:
+      <<: *twenty-env
+      DISABLE_DB_MIGRATIONS: "true"
+      DISABLE_CRON_JOBS_REGISTRATION: "true"
+    volumes: ["twenty_uploads:/app/packages/twenty-server/.local-storage"]
+    depends_on:
+      twenty:
+        condition: service_healthy
+    networks: [crm]
+
+  twenty-db:
+    <<: *postgres
+    image: postgres:16
+    environment:
+      POSTGRES_DB: twenty
+      POSTGRES_USER: twenty
+      POSTGRES_PASSWORD: ${TWENTY_DB_PASSWORD:?Set TWENTY_DB_PASSWORD}
+    volumes: ["twenty_db:/var/lib/postgresql/data"]
+    networks: [crm]
+
+  twenty-redis:
+    <<: *redis
+    volumes: ["twenty_redis:/data"]
+    networks: [crm]
+
+  umami:
+    <<: *service
+    image: ghcr.io/umami-software/umami:${UMAMI_VERSION:-3.5.1}
+    init: true
+    ports: ["127.0.0.1:3100:3000"]
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:?Set UMAMI_DB_PASSWORD}@umami-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:?Set UMAMI_APP_SECRET}
+      TWO_FACTOR_ENCRYPTION_KEY: ${UMAMI_2FA_KEY:?Set UMAMI_2FA_KEY}
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://127.0.0.1:3000/api/heartbeat"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      umami-db:
+        condition: service_healthy
+    networks: [analytics, workflows]
+
+  umami-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD:?Set UMAMI_DB_PASSWORD}
+    volumes: ["umami_db:/var/lib/postgresql/data"]
+    networks: [analytics]
+
+configs:
+  temporal_options:
+    content: |
+      limit.maxIDLength:
+        - value: 255
+          constraints: {}
+
+volumes:
+  postiz_config:
+  postiz_uploads:
+  postiz_db:
+  postiz_redis:
+  temporal_db:
+  temporal_search:
+  n8n_data:
+  twenty_uploads:
+  twenty_db:
+  twenty_redis:
+  umami_db:
+
+networks:
+  publishing:
+  workflows:
+  crm:
+  analytics:
