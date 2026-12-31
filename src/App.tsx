@@ -10,9 +10,9 @@ import { campaigns } from './features/composer/campaigns'
 import { baseDraft } from './features/composer/model'
 import type { Draft } from './features/composer/model'
 import type { Asset } from './lib/assets'
-import { channels, scheduleStatuses, t } from './lib/domain'
+import { channelInfo, channels, scheduleStatuses, t } from './lib/domain'
 import type { Language, ScheduleEntry } from './lib/domain'
-import { wpOrigin } from './lib/links'
+import { isLandingPath, refreshTrackingLink, wpOrigin, wpPaths } from './lib/links'
 
 const Calendar = lazy(() => import('./features/calendar/Calendar'))
 const Vault = lazy(() => import('./features/Vault'))
@@ -56,10 +56,30 @@ function readData(): StudioData {
     if (saved) {
       const value = JSON.parse(saved) as Partial<StudioData>
       if (value.version === 1 && Array.isArray(value.entries) && value.drafts && typeof value.drafts === 'object') {
+        const drafts: StudioData['drafts'] = {}
+        for (const campaign of campaigns) {
+          const current = value.drafts[campaign.id]
+          if (current && typeof current === 'object') {
+            drafts[campaign.id] = { ...current, path: isLandingPath(current.path) ? current.path : campaign.land }
+          }
+        }
+        const seedById = new Map(makeScheduleSeed().map((entry) => [entry.id, entry]))
+        const entries = value.entries.filter(isEntry).map((entry) => {
+          const seed = seedById.get(entry.id)
+          const tracked = entry.url ?? seed?.url
+          const preset = campaigns.find(({ id }) => id === (entry.campaignId ?? seed?.campaignId)) ??
+            campaigns.find(({ id }) => typeof tracked === 'string' && tracked.includes('utm_campaign=' + id.replaceAll('-', '_') + '&'))
+          const source = entry.channel === 'community' && entry.community === 'x' ? 'x' : channelInfo[entry.channel].source
+          return {
+            ...entry,
+            campaignId: preset?.id,
+            url: refreshTrackingLink(tracked, source, preset?.land ?? wpPaths.home),
+          }
+        })
         return {
           version: 1, lang: value.lang === 'en' ? 'en' : 'zh',
           campaign: campaigns.find(({ id }) => id === value.campaign)?.id ?? campaigns[0].id,
-          drafts: value.drafts, entries: value.entries.filter(isEntry),
+          drafts, entries,
         }
       }
     }
@@ -111,6 +131,7 @@ export default function App() {
   const [menu, setMenu] = useState(false)
   const [reset, setReset] = useState(false)
   const [toast, setToast] = useState<Toast>()
+  const [calendarDate, setCalendarDate] = useState<string>()
   const [storageError, setStorageError] = useState(false)
   const first = useRef(true)
   const main = useRef<HTMLElement>(null)
@@ -177,7 +198,7 @@ export default function App() {
     setToast({
       message: t(lang, '已将 6 个频道加入待审核队列', 'Six channels added to the review queue'),
       label: t(lang, '查看排期', 'Open calendar'),
-      action: () => goTo('calendar'),
+      action: () => { setCalendarDate(entries[0].date); goTo('calendar') },
     })
   }
 
@@ -189,7 +210,10 @@ export default function App() {
 
   const sideProps = { lang, page, pending, onPage: goTo, onReset: () => { setMenu(false); setReset(true) } }
   return <div className="studio-shell">
-    <a className="skip-link" href="#workspace-main">{t(lang, '跳至工作区', 'Skip to workspace')}</a>
+    <a className="skip-link" href="#workspace-main" onClick={(event) => {
+      event.preventDefault()
+      main.current?.focus()
+    }}>{t(lang, '跳至工作区', 'Skip to workspace')}</a>
     <aside className="sidebar"><Sidebar {...sideProps} /></aside>
     <div className="studio-main">
       <header className="toolbar">
@@ -218,9 +242,10 @@ export default function App() {
         {storageError && <div className="storage-error" role="alert">{t(lang, '浏览器存储不可用。刷新会清除本次草稿。', 'Browser storage is unavailable. Reloading will discard this session’s changes.')}</div>}
         <Suspense fallback={<p className="empty-view panel" role="status">{t(lang, '正在加载工作区', 'Loading workspace')}</p>}>
           {page === 'composer' && <Composer lang={lang} campaign={activeCampaign} draft={draft} onCampaign={selectCampaign} onDraft={updateDraft} onSchedule={schedule} notify={notify} />}
-          {page === 'calendar' && <Calendar lang={lang} entries={data.entries} setEntries={setEntries} notify={notify} />}
-          {page === 'vault' && <Vault lang={lang} onUse={usePhoto} />}
-          {page === 'stack' && <Stack lang={lang} notify={notify} />}
+          {page === 'calendar' && <Calendar key={calendarDate ?? 'calendar'} lang={lang} campaign={activeCampaign} campaignDraft={draft}
+            initialDate={calendarDate} entries={data.entries} setEntries={setEntries} notify={notify} />}
+          {page === 'vault' && <Vault lang={lang} activeAsset={draft.assetId} onUse={usePhoto} />}
+          {page === 'stack' && <Stack lang={lang} campaign={activeCampaign} draft={draft} onDraft={updateDraft} notify={notify} />}
         </Suspense>
       </main>
     </div>

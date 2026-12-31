@@ -8,7 +8,7 @@ import type { Language } from '../lib/domain'
 import './vault.css'
 
 /** 搜索本地照片并把选中的原始素材交回当前活动。 */
-export default function Vault({ lang, onUse }: { lang: Language; onUse: (asset: Asset) => void }) {
+export default function Vault({ lang, activeAsset, onUse }: { lang: Language; activeAsset: string; onUse: (asset: Asset) => void }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<AssetCategory | 'all'>('all')
   const [ratio, setRatio] = useState<Ratio | 'all'>('all')
@@ -52,6 +52,7 @@ export default function Vault({ lang, onUse }: { lang: Language; onUse: (asset: 
         <button type="button" className={'vault-photo vault-photo-' + asset.category} onClick={() => setSelected(asset)}
           aria-label={t(lang, '放大查看 ', 'Enlarge ') + asset.name[lang]}>
           <img src={imagePath(asset)} alt={asset.name[lang]} width={asset.width} height={asset.height} loading={index > 7 ? 'lazy' : 'eager'} />
+          {asset.id === activeAsset && <span className="vault-active-photo">{t(lang, '当前战役主图', 'Active campaign photo')}</span>}
           <span className="vault-zoom" aria-hidden="true"><Maximize2 size={15} /></span>
         </button>
         <div className="vault-card-content">

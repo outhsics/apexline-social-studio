@@ -2,7 +2,7 @@ import { getAsset, imagePath } from '../../lib/assets'
 import { daysFrom, toDateKey } from '../../lib/dates'
 import { brandName, channelInfo, channels, demoEmail, studioOrigin } from '../../lib/domain'
 import type { Channel, Language, ScheduleEntry } from '../../lib/domain'
-import { buildUtm, wpOrigin } from '../../lib/links'
+import { buildUtm, wpOrigin, wpPaths } from '../../lib/links'
 import { boards } from './campaigns'
 import type { Campaign } from './campaigns'
 
@@ -108,18 +108,14 @@ export function checkLengths(posts: Posts, community: Community) {
 
 /** 审核 WordPress 目标页的预设规格，使用当前草稿的实体值而非展示文案。 */
 export function geoChecks(campaign: Campaign, draft: Draft) {
-  const page = campaignsForPath(draft.path, campaign)
-  const matchedCategory = page.category.en === campaign.category.en
+  const matchedCategory = draft.path === campaign.land ||
+    (campaign.land === wpPaths.fishingShirts && (draft.path === wpPaths.fishingCategory || draft.path === wpPaths.sunHoodies))
   return [
     { zh: '品牌', en: 'Brand', value: brandName, pass: true },
     { zh: '品类与落地页', en: 'Category and landing page', value: campaign.category.en, pass: matchedCategory },
-    { zh: '起订量', en: 'MOQ', value: draft.moq ? draft.moq + ' pcs' : '—', pass: draft.moq.trim() === page.moq },
-    { zh: '材料与标准', en: 'Material and standard', value: draft.standard || '—', pass: draft.standard.trim().toLowerCase() === page.standard.toLowerCase() },
+    { zh: '起订量', en: 'MOQ', value: draft.moq ? draft.moq + ' pcs' : '—', pass: draft.moq.trim() === campaign.moq },
+    { zh: '材料与标准', en: 'Material and standard', value: draft.standard || '—', pass: draft.standard.trim().toLowerCase() === campaign.standard.toLowerCase() },
   ]
-}
-
-function campaignsForPath(path: string, campaign: Campaign) {
-  return path === campaign.land ? campaign : { category: { en: '' }, moq: '', standard: '' }
 }
 
 export function validChapters(chapters: Chapter[]) {
@@ -157,14 +153,14 @@ export function videoSchema(draft: Draft, post: Post) {
   }
 }
 
-export function entriesFromDraft(draft: Draft, posts: Posts, now = new Date()): ScheduleEntry[] {
+export function entriesFromDraft(campaign: Campaign, draft: Draft, posts: Posts, now = new Date()): ScheduleEntry[] {
   const times = ['09:00', '11:30', '14:00', '17:30', '18:30', '10:00']
   return channels.map((channel, index) => {
     const post = posts[channel]
     const section = channel === 'youtube'
       ? draft.chapters.map(({ time, name }) => time + ' ' + name).join('\n') : ''
     return {
-      id: crypto.randomUUID(), channel, date: toDateKey(daysFrom(now, 1 + Math.floor(index / 2))),
+      id: crypto.randomUUID(), campaignId: campaign.id, channel, date: toDateKey(daysFrom(now, 1 + Math.floor(index / 2))),
       time: times[index], title: post.title, body: section ? post.body + '\n\n' + section : post.body,
       status: 'review', image: imagePath(getAsset(draft.assetId)), url: post.url,
       community: channel === 'community' ? draft.community : undefined,

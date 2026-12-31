@@ -1,4 +1,5 @@
 import type { Localized } from '../../lib/domain'
+import { wpPaths } from '../../lib/links'
 
 /** 四套战役的品类、落地页和英语内容来自同一主数据。 */
 export interface Campaign {
@@ -37,7 +38,7 @@ export const campaigns: Campaign[] = [
     buyer: { zh: '户外品牌采购 / 品类经理', en: 'Outdoor apparel buyers and category managers' },
     category: { zh: '钓鱼防晒服', en: 'Fishing sun apparel' },
     sku: 'APX-FSH-01', moq: '100', standard: '160 GSM · UPF 50+ · AATCC 183',
-    land: '/product/custom-upf-50-fishing-shirt/', asset: 'hero-sublimation', board: 0,
+    land: wpPaths.fishingShirts, asset: 'hero-sublimation', board: 0,
     lead: 'Allow 7–10 business days for a first development sample after art and fabric approval.',
     video: 'UPF 50+ Fishing Shirts: Sublimation & the AATCC 183 Test',
     intro: 'Follow a fishing shirt from print transfer to flatlock stitching. See which fabric and colourway details to record when requesting an AATCC 183 test on the finished fabric.',
@@ -59,7 +60,7 @@ export const campaigns: Campaign[] = [
     buyer: { zh: '初创品牌创始人 / 独立站采购', en: 'Early-stage founders and private-label buyers' },
     category: { zh: '户外服混合首单', en: 'Mixed outdoorwear starter order' },
     sku: 'Mix-MOQ', moq: '100', standard: '140–180 GSM · Shared fabric and trims',
-    land: '/moq-estimator/', asset: 'hero-factory-sewing', board: 1,
+    land: wpPaths.moqEstimator, asset: 'hero-factory-sewing', board: 1,
     lead: 'Plan 7–10 business days for a fit sample once the order matrix and shared materials are confirmed.',
     video: 'How to Plan a 100-Piece Mixed Outdoorwear Order',
     intro: 'Build a small first run around a shared fabric and trim family. This walkthrough shows how to allocate sizes, flag colour minimums and compare the sampling options.',
@@ -81,7 +82,7 @@ export const campaigns: Campaign[] = [
     buyer: { zh: '供应链经理 / 质量负责人', en: 'Supply-chain managers and quality leads' },
     category: { zh: '成衣品控与验货', en: 'Garment quality inspection' },
     sku: 'Factory QC', moq: '100', standard: 'AQL 2.5 · Flatlock · Colourfastness',
-    land: '/factory-qc/', asset: 'craft-qc-packing', board: 2,
+    land: wpPaths.factoryQC, asset: 'craft-qc-packing', board: 2,
     lead: 'Confirm the defect classes, sampling level and sign-off window in the purchase order.',
     video: 'Inside Factory QC: Five Controls from Fabric to Packing',
     intro: 'Walk through incoming inspection, first-piece approval, inline checks, final sampling and packing. Review a flatlock seam and a colourfastness check as separate controls.',
@@ -103,7 +104,7 @@ export const campaigns: Campaign[] = [
     buyer: { zh: '赛艇俱乐部经理 / 队服采购', en: 'Rowing club managers and team kit buyers' },
     category: { zh: '赛艇俱乐部连体队服', en: 'Custom rowing unisuits' },
     sku: 'APX-ROW-07', moq: '10', standard: '220 GSM · Four-way stretch · Flatlock',
-    land: '/product/custom-rowing-crew-unisuit/', asset: 'prod-rowing-unisuit', board: 1,
+    land: wpPaths.rashGuards, asset: 'prod-rowing-unisuit', board: 1,
     lead: 'Confirm the roster and artwork before a 5–7 business-day target for the first fit sample.',
     video: 'Custom Rowing Unisuits: Fit Checks for a 10-Piece Club Run',
     intro: 'Review panel construction, club colours and fit through the catch and finish. Use a final athlete roster to avoid gaps in size and name approvals.',

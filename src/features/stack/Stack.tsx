@@ -4,10 +4,14 @@ import {
   Code2, Download, FileCode2, GitBranch, Globe2, Link2, Radio, Send, Server, ShieldCheck,
 } from 'lucide-react'
 import { ChannelIcon } from '../../components/UI'
+import { getAsset, imagePath } from '../../lib/assets'
 import { channels, channelInfo, type Channel, type Language } from '../../lib/domain'
 import { copyText, downloadFile } from '../../lib/export'
 import { buildUtm, landingPages, wpOrigin } from '../../lib/links'
 import { hasRestrictedText } from '../../lib/privacy'
+import type { Campaign } from '../composer/campaigns'
+import { utmSource } from '../composer/model'
+import type { Draft } from '../composer/model'
 import compose from './docker-compose.yml?raw'
 import workflow from './n8n-1-to-6-repurpose.json?raw'
 import './stack.css'
@@ -15,6 +19,12 @@ import './stack.css'
 interface StackProps {
   lang: Language
   notify: (message: string) => void
+}
+
+interface UtmProps extends StackProps {
+  campaign: Campaign
+  draft: Draft
+  onDraft: (changes: Partial<Draft>) => void
 }
 
 type Locale = Pick<StackProps, 'lang'>
@@ -48,33 +58,32 @@ function translator(lang: Language): Translate {
 }
 
 /** 渠道、落地页与活动参数生成可复制的站内链接。 */
-function UtmBuilder({ lang, notify }: StackProps) {
+function UtmBuilder({ lang, notify, campaign, draft, onDraft }: UtmProps) {
   const t = translator(lang)
   const [channel, setChannel] = useState<Channel>('youtube')
-  const [path, setPath] = useState('/product/custom-upf-50-fishing-shirt/')
-  const [campaign, setCampaign] = useState('upf50-fishing')
-  const [content, setContent] = useState('factory-walkthrough')
+  const { path, utmCampaign, utmContent } = draft
+  const asset = getAsset(draft.assetId)
   const [check, setCheck] = useState<{ key: string; status: 'ok' | 'blocked' | 'error' }>()
-  const source = channelInfo[channel].source
-  const inputsKey = JSON.stringify([campaign, content])
-  const complete = campaign.trim() !== '' && content.trim() !== ''
+  const source = utmSource(channel, draft)
+  const inputsKey = JSON.stringify([utmCampaign, utmContent])
+  const complete = utmCampaign.trim() !== '' && utmContent.trim() !== ''
   const state = check?.key === inputsKey ? check.status : 'checking'
   const url = complete && state === 'ok' ? buildUtm({
     path,
     source,
-    campaign: campaign.trim(),
-    content: content.trim(),
+    campaign: utmCampaign,
+    content: utmContent,
   }) : ''
 
   // 异步校验结果和对应的输入绑定，避免旧校验覆盖新输入。
   useEffect(() => {
     let current = true
-    void hasRestrictedText(campaign, content).then(
+    void hasRestrictedText(utmCampaign, utmContent).then(
       (blocked) => { if (current) setCheck({ key: inputsKey, status: blocked ? 'blocked' : 'ok' }) },
       () => { if (current) setCheck({ key: inputsKey, status: 'error' }) },
     )
     return () => { current = false }
-  }, [campaign, content, inputsKey])
+  }, [utmCampaign, utmContent, inputsKey])
 
   const invalid = state === 'blocked' || state === 'error'
   const feedback = state === 'blocked'
@@ -94,10 +103,14 @@ function UtmBuilder({ lang, notify }: StackProps) {
           <p>{new URL(wpOrigin).host}</p>
         </div>
       </header>
+      <div className="stack-campaign-context">
+        <img src={imagePath(asset)} alt="" width={asset.width} height={asset.height} />
+        <div><strong>{draft.name ?? campaign.short[lang]}</strong><span>{t('与分发台同步', 'Synced with Composer')}</span></div>
+      </div>
       <div className="stack-link-fields">
         <label className="field-label">
           <span>{t('落地页', 'Landing page')}</span>
-          <select className="input" value={path} onChange={(event) => setPath(event.target.value)}>
+          <select className="input" value={path} onChange={(event) => onDraft({ path: event.target.value })}>
             {landingPages.map((page) => <option key={page.path} value={page.path}>{page.label[lang]}</option>)}
           </select>
         </label>
@@ -109,11 +122,11 @@ function UtmBuilder({ lang, notify }: StackProps) {
         </label>
         <label className="field-label">
           <span>{t('活动标记', 'Campaign')} <small>utm_campaign</small></span>
-          <input className="input" spellCheck={false} maxLength={100} value={campaign} onChange={(event) => setCampaign(event.target.value)} />
+          <input className="input" spellCheck={false} maxLength={80} value={utmCampaign} onChange={(event) => onDraft({ utmCampaign: event.target.value })} />
         </label>
         <label className="field-label">
           <span>{t('内容标记', 'Content label')} <small>utm_content</small></span>
-          <input className="input" spellCheck={false} maxLength={100} value={content} onChange={(event) => setContent(event.target.value)} />
+          <input className="input" spellCheck={false} maxLength={80} value={utmContent} onChange={(event) => onDraft({ utmContent: event.target.value })} />
         </label>
       </div>
       <div className="stack-medium"><span>utm_medium</span><code>social_organic</code></div>
@@ -292,12 +305,16 @@ function DeploymentBlueprint({ lang, notify }: StackProps) {
 }
 
 /** 归因工具、模拟渠道分析与自托管模板入口。 */
-export default function Stack({ lang, notify }: StackProps) {
+export default function Stack({ lang, notify, campaign, draft, onDraft }: UtmProps) {
   return (
     <div className="stack-view">
+      <header className="stack-page-heading">
+        <h1>{lang === 'zh' ? '归因与架构' : 'Attribution & stack'}</h1>
+        <p>{lang === 'zh' ? '生成当前战役的追踪链接，查看六端询盘漏斗和自托管流程。' : 'Build tracking links for the active campaign, view the RFQ funnel and inspect the self-hosted workflow.'}</p>
+      </header>
       <div className="stack-top-grid">
         <AttributionFunnel lang={lang} />
-        <UtmBuilder lang={lang} notify={notify} />
+        <UtmBuilder {...{ lang, notify, campaign, draft, onDraft }} />
       </div>
       <DeploymentBlueprint lang={lang} notify={notify} />
     </div>

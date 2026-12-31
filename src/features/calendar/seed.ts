@@ -1,5 +1,8 @@
 import type { Channel, ScheduleEntry, ScheduleStatus } from '../../lib/domain'
+import { channelInfo } from '../../lib/domain'
 import { toDateKey } from '../../lib/dates'
+import { buildUtm, wpPaths } from '../../lib/links'
+import { campaigns } from '../composer/campaigns'
 import { addDays, startOfWeek } from './model'
 
 interface SeedPost {
@@ -38,14 +41,21 @@ const posts: SeedPost[] = [
 
 export function makeScheduleSeed(now = new Date()): ScheduleEntry[] {
   const monday = startOfWeek(now)
-  return posts.map(({ day, time, channel, status, title, body, photo }, index) => ({
-    id: 'seed-' + (index + 1),
-    date: toDateKey(addDays(monday, day)),
-    time,
-    channel,
-    status,
-    title,
-    body,
-    image: '/images/' + photo + '.jpg',
-  }))
+  return posts.map(({ day, time, channel, status, title, body, photo }, index) => {
+    const campaign = campaigns[day <= 2 ? 0 : day <= 5 ? 1 : day <= 9 ? 2 : 3]
+    const path = photo === 'prod-sun-hoodie' ? wpPaths.sunHoodies
+      : photo === 'prod-rash-guard' ? wpPaths.rashGuards : campaign.land
+    return {
+      id: 'seed-' + (index + 1),
+      campaignId: campaign.id,
+      date: toDateKey(addDays(monday, day)),
+      time,
+      channel,
+      status,
+      title,
+      body,
+      image: '/images/' + photo + '.jpg',
+      url: buildUtm({ path, source: channelInfo[channel].source, campaign: campaign.id.replaceAll('-', '_'), content: 'factory_walkthrough' }),
+    }
+  })
 }

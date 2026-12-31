@@ -329,3 +329,8 @@
     grid-template-columns: 1fr;
   }
 }
+.vault-active-photo {
+  position: absolute; inset: 8px auto auto 8px;
+  padding: 3px 6px; border: 1px solid #ffffff45; border-radius: 5px;
+  background: #18283a; color: #fff; font-size: 10px; font-weight: 630;
+}

@@ -20,6 +20,7 @@ export const scheduleStatuses: ScheduleStatus[] = ['draft', 'review', 'scheduled
 /** 排期保留浏览器本地时钟，导出时转换为带时区含义的 UTC 时间。 */
 export interface ScheduleEntry {
   id: string
+  campaignId?: string
   channel: Channel
   date: string
   time: string

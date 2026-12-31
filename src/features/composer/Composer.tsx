@@ -178,7 +178,7 @@ export default function Composer({ lang, campaign, draft, onDraft, onCampaign, o
       notify(t(lang, '请先补齐六个频道的标题与正文。', 'Complete the title and copy for all six channels.'))
       return
     }
-    const entries = entriesFromDraft(draft, posts)
+    const entries = entriesFromDraft(campaign, draft, posts)
     if (simulate) setSandbox(entries)
     else onSchedule(entries)
   }

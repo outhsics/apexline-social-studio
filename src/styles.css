@@ -221,7 +221,8 @@ textarea.input { resize: vertical; }
   .toolbar { padding: 7px 12px; gap: 5px; }
   .toolbar-start { gap: 5px; }
   .toolbar-actions { gap: 5px; }
-  .breadcrumb > span, .breadcrumb > svg, .toolbar-wp, .toolbar-campaign { display: none; }
+  .breadcrumb > span, .breadcrumb > svg, .toolbar-wp { display: none; }
+  .toolbar-campaign .input { width: clamp(73px, 27vw, 128px); min-height: 34px; font-size: 11px; }
   .language-switch > svg { display: none; }
   .language-switch > button { min-height: 33px; padding-inline: 8px; }
   .workspace-main { padding: 18px 14px 40px; }

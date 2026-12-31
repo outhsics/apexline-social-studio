@@ -5,17 +5,25 @@ import {
   ChevronRight, Clock3, FileDown, List, Plus, Trash2, Undo2,
 } from 'lucide-react'
 import { ChannelIcon, Dialog } from '../../components/UI'
+import { getAsset, imagePath } from '../../lib/assets'
 import { localScheduleToIso, toDateKey } from '../../lib/dates'
 import { channels, channelInfo, scheduleStatuses } from '../../lib/domain'
 import type { Channel, Language, ScheduleEntry, ScheduleStatus } from '../../lib/domain'
 import { buildPostizPayload, downloadFile } from '../../lib/export'
+import { refreshTrackingLink, wpPaths } from '../../lib/links'
 import { hasRestrictedText } from '../../lib/privacy'
+import type { Campaign } from '../composer/campaigns'
+import { buildPosts } from '../composer/model'
+import type { Draft } from '../composer/model'
 import { addDays, entryText, newEntry, scheduleCsv, statusNames, visibleDays } from './model'
 import type { CalendarView } from './model'
 import './calendar.css'
 
 interface CalendarProps {
   lang: Language
+  campaign: Campaign
+  campaignDraft: Draft
+  initialDate?: string
   entries: ScheduleEntry[]
   setEntries: Dispatch<SetStateAction<ScheduleEntry[]>>
   notify: (message: string) => void
@@ -38,18 +46,20 @@ function StatusPill({ status, lang }: { status: ScheduleStatus; lang: Language }
 }
 
 /** 排期入口统一读写上层状态，筛选与视图切换不改变已有排期。 */
-export default function Calendar({ lang, entries, setEntries, notify }: CalendarProps) {
+export default function Calendar({ lang, campaign, campaignDraft, initialDate, entries, setEntries, notify }: CalendarProps) {
   const zh = lang === 'zh'
   const locale = zh ? 'zh-CN' : 'en-US'
-  const [view, setView] = useState<CalendarView>(() => window.matchMedia('(max-width: 760px)').matches ? 'queue' : 'week')
-  const [anchor, setAnchor] = useState(() => new Date())
+  const [view, setView] = useState<CalendarView>(() => window.matchMedia('(max-width: 760px)').matches ? 'queue' : initialDate ? 'fortnight' : 'week')
+  const [anchor, setAnchor] = useState(() => initialDate ? localDate(initialDate) : new Date())
   const [channel, setChannel] = useState<Channel | 'all'>('all')
   const [status, setStatus] = useState<ScheduleStatus | 'all'>('all')
+  const [campaignOnly, setCampaignOnly] = useState(false)
   const [editing, setEditing] = useState<ScheduleEntry | null>(null)
   const [exporting, setExporting] = useState(false)
 
   const filtered = entries
-    .filter((entry) => (channel === 'all' || entry.channel === channel) && (status === 'all' || entry.status === status))
+    .filter((entry) => (channel === 'all' || entry.channel === channel) &&
+      (status === 'all' || entry.status === status) && (!campaignOnly || entry.campaignId === campaign.id))
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
   const days = visibleDays(anchor, view)
   const grouped = new Map<string, ScheduleEntry[]>()
@@ -74,7 +84,13 @@ export default function Calendar({ lang, entries, setEntries, notify }: Calendar
 
   function beginEntry(day?: string) {
     const entry = newEntry()
-    setEditing({ ...entry, date: day ?? entry.date, channel: channel === 'all' ? entry.channel : channel })
+    const destination = channel === 'all' ? entry.channel : channel
+    const post = buildPosts(campaign, campaignDraft)[destination]
+    setEditing({
+      ...entry, ...post, date: day ?? entry.date, channel: destination, campaignId: campaign.id,
+      image: imagePath(getAsset(campaignDraft.assetId)),
+      community: destination === 'community' ? campaignDraft.community : undefined,
+    })
   }
 
   function moveDate(direction: number) {
@@ -167,6 +183,11 @@ export default function Calendar({ lang, entries, setEntries, notify }: Calendar
             ) : <h2>{zh ? '全部时间' : 'All dates'}</h2>}
           </div>
           <div className="calendar-filters">
+            <select className="input" aria-label={zh ? '筛选战役' : 'Filter campaign'} value={campaignOnly ? 'active' : 'all'}
+              onChange={(event) => setCampaignOnly(event.target.value === 'active')}>
+              <option value="all">{zh ? '全部战役' : 'All campaigns'}</option>
+              <option value="active">{zh ? '当前战役' : 'Active campaign'}</option>
+            </select>
             <select className="input" aria-label={zh ? '筛选频道' : 'Filter channel'} value={channel} onChange={(event) => setChannel(event.target.value as Channel | 'all')}>
               <option value="all">{zh ? '全部频道' : 'All channels'}</option>
               {channels.map((id) => <option key={id} value={id}>{channelInfo[id].name}</option>)}
@@ -294,6 +315,16 @@ function EntryEditor({ entry, existing, lang, onClose, onSave, onDelete }: Entry
     setError('')
   }
 
+  function updateChannel(channel: Channel) {
+    setDraft((previous) => ({
+      ...previous,
+      channel,
+      community: channel === 'community' ? previous.community ?? 'streetwearstartup' : undefined,
+      url: refreshTrackingLink(previous.url, channel === 'community' && previous.community === 'x' ? 'x' : channelInfo[channel].source, wpPaths.home),
+    }))
+    setError('')
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
@@ -323,11 +354,11 @@ function EntryEditor({ entry, existing, lang, onClose, onSave, onDelete }: Entry
 
   return (
     <Dialog className="calendar-drawer" title={existing ? (zh ? '排期详情' : 'Post details') : (zh ? '新建排期' : 'New post')} side="right"
-      description={zh ? '日期和时间按当前设备时区保存。' : 'Date and time use your device time zone.'} onClose={onClose}>
+      description={zh ? '日期和时间按当前设备时区保存。' : 'Date and time use your device time zone.'} onClose={onClose} lang={lang}>
       <form className="calendar-entry-form" onSubmit={(event) => void submit(event)}>
         <div className="calendar-entry-fields">
           <label className="field-label">{zh ? '频道' : 'Channel'}
-            <select className="input" value={draft.channel} onChange={(event) => update('channel', event.target.value as Channel)}>
+            <select className="input" value={draft.channel} onChange={(event) => updateChannel(event.target.value as Channel)}>
               {channels.map((id) => <option key={id} value={id}>{channelInfo[id].name}</option>)}
             </select>
           </label>
